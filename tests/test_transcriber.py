@@ -2,7 +2,7 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 
-from transcriber import detect_device, Transcriber
+from transcriber import GpuOutOfMemoryError, detect_device, Transcriber
 
 
 class TestDetectDevice:
@@ -171,7 +171,7 @@ class TestTranscribeOomPropagation:
     @patch("transcriber.pipeline")
     @patch("transcriber.torch")
     @patch("transcriber.detect_device", return_value=("cuda", False))
-    def test_oom_propagates_to_caller(self, _mock_detect, mock_torch, mock_pipeline):
+    def test_oom_raises_gpu_out_of_memory_error(self, _mock_detect, mock_torch, mock_pipeline):
         mock_torch.cuda.OutOfMemoryError = type("OutOfMemoryError", (Exception,), {})
 
         mock_pipe = MagicMock()
@@ -180,7 +180,7 @@ class TestTranscribeOomPropagation:
 
         t = Transcriber()
 
-        with pytest.raises(mock_torch.cuda.OutOfMemoryError):
+        with pytest.raises(GpuOutOfMemoryError):
             t.transcribe("audio.wav")
 
 
@@ -222,3 +222,4 @@ class TestFallbackCpu:
         t.fallback_cpu()
 
         mock_torch.cuda.empty_cache.assert_not_called()
+        mock_pipeline.assert_called_once()

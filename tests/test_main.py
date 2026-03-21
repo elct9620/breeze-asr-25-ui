@@ -1,4 +1,4 @@
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 import pytest
 
@@ -62,12 +62,12 @@ class TestDoTranscribeOom:
     @patch("main.detect_device", return_value=("cuda", False))
     @patch("main.transcriber")
     def test_oom_shows_status_and_retries(self, mock_transcriber, _mock_detect):
-        import torch
-        from main import do_transcribe, status_text, transcribe_btn, output_text, download_file
+        from transcriber import GpuOutOfMemoryError
+        from main import do_transcribe, status_text
 
         mock_transcriber.ensure_model.return_value = None
         mock_transcriber.transcribe.side_effect = [
-            torch.cuda.OutOfMemoryError(),
+            GpuOutOfMemoryError(),
             [{"text": "ok", "start": 0.0, "end": 1.0}],
         ]
         mock_transcriber.fallback_cpu.return_value = None

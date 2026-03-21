@@ -9,6 +9,10 @@ MODEL_NAME = "MediaTek-Research/Breeze-ASR-25"
 logger = logging.getLogger(__name__)
 
 
+class GpuOutOfMemoryError(Exception):
+    pass
+
+
 def detect_device() -> tuple[str, bool]:
     if torch.cuda.is_available():
         vram = torch.cuda.get_device_properties(0).total_memory
@@ -68,11 +72,14 @@ class Transcriber:
     def transcribe(self, audio_path: str) -> list[dict]:
         self.ensure_model()
 
-        result = self._pipe(
-            audio_path,
-            chunk_length_s=30,
-            return_timestamps=True,
-        )
+        try:
+            result = self._pipe(
+                audio_path,
+                chunk_length_s=30,
+                return_timestamps=True,
+            )
+        except torch.cuda.OutOfMemoryError as e:
+            raise GpuOutOfMemoryError() from e
 
         chunks = result.get("chunks", [])
         if not chunks:

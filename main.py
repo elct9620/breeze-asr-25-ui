@@ -2,10 +2,9 @@ import errno
 import os
 
 import gradio as gr
-import torch
 
 from formatter import format_srt, format_text, save_result
-from transcriber import Transcriber, detect_device
+from transcriber import GpuOutOfMemoryError, Transcriber, detect_device
 
 transcriber = Transcriber()
 
@@ -74,7 +73,7 @@ def do_transcribe(audio_path, output_format):
 
     try:
         segments = transcriber.transcribe(audio_path)
-    except torch.cuda.OutOfMemoryError:
+    except GpuOutOfMemoryError:
         yield {status_text: "GPU 記憶體不足，切換至 CPU 模式..."}
         transcriber.fallback_cpu()
         try:
