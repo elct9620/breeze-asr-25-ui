@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 def detect_device() -> tuple[str, bool]:
     if torch.cuda.is_available():
-        vram = torch.cuda.get_device_properties(0).total_mem
+        vram = torch.cuda.get_device_properties(0).total_memory
         if vram > 6 * 1024**3:
             return "cuda", False
         return "cuda", True
@@ -53,14 +53,14 @@ class Transcriber:
         self._device = device
         self._quantize = quantize
 
-    def _ensure_model(self):
+    def ensure_model(self):
         if self._pipe is not None:
             return
         device, quantize = detect_device()
         self._load_model(device, quantize)
 
     def transcribe(self, audio_path: str) -> list[dict]:
-        self._ensure_model()
+        self.ensure_model()
 
         try:
             result = self._pipe(

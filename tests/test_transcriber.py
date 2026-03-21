@@ -8,7 +8,7 @@ class TestDetectDevice:
     def test_cuda_high_vram(self, mock_torch):
         mock_torch.cuda.is_available.return_value = True
         mock_torch.cuda.get_device_properties.return_value = MagicMock(
-            total_mem=8 * 1024**3
+            total_memory=8 * 1024**3
         )
         device, quantize = detect_device()
         assert device == "cuda"
@@ -18,7 +18,7 @@ class TestDetectDevice:
     def test_cuda_low_vram(self, mock_torch):
         mock_torch.cuda.is_available.return_value = True
         mock_torch.cuda.get_device_properties.return_value = MagicMock(
-            total_mem=4 * 1024**3
+            total_memory=4 * 1024**3
         )
         device, quantize = detect_device()
         assert device == "cuda"

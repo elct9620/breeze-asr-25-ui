@@ -19,6 +19,17 @@ def get_device_info() -> str:
     return info
 
 
+def _save_result(content: str, audio_path: str, file_ext: str) -> str:
+    original_name = os.path.splitext(os.path.basename(audio_path))[0]
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"{original_name}_{timestamp}.{file_ext}"
+
+    tmp_path = os.path.join(tempfile.gettempdir(), filename)
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    return tmp_path
+
+
 def do_transcribe(audio_path, output_format):
     if audio_path is None:
         raise gr.Error("請先上傳音檔")
@@ -36,7 +47,7 @@ def do_transcribe(audio_path, output_format):
     }
 
     try:
-        transcriber._ensure_model()
+        transcriber.ensure_model()
     except Exception as e:
         yield {
             status_text: f"模型載入失敗：{e}",
@@ -79,13 +90,7 @@ def do_transcribe(audio_path, output_format):
         result = format_text(segments)
         file_ext = "txt"
 
-    original_name = os.path.splitext(os.path.basename(audio_path))[0]
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = f"{original_name}_{timestamp}.{file_ext}"
-
-    tmp_path = os.path.join(tempfile.gettempdir(), filename)
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        f.write(result)
+    tmp_path = _save_result(result, audio_path, file_ext)
 
     yield {
         status_text: "轉錄完成",
