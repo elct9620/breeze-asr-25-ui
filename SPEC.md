@@ -14,6 +14,18 @@
 - 從命令列操作轉為瀏覽器拖放操作，降低使用門檻
 - 首次執行需下載模型（約 3GB），之後離線可用
 
+## Success Criteria
+
+- RTX 3050 Laptop 4GB VRAM 環境下，使用動態量化可正常完成轉錄
+- 使用者無需接觸命令列即可完成上傳、轉錄、下載的完整流程
+- 音檔不經過任何外部伺服器，全程本地處理
+
+## Prerequisites
+
+- Python >= 3.10
+- 系統記憶體 >= 8GB（模型約 3GB，需額外記憶體進行推論）
+- 首次執行需網路連線下載模型
+
 ---
 
 ## Features
@@ -63,30 +75,24 @@
 
 | 條件 | 裝置 | 量化 |
 |------|------|------|
-| `torch.cuda.is_available()` 且 VRAM > 6GB | CUDA | 不量化 |
-| `torch.cuda.is_available()` 且 VRAM ≤ 6GB | CUDA | 動態量化 |
-| `torch.backends.mps.is_available()` | MPS | 不量化 |
+| CUDA 可用且 VRAM > 6GB | CUDA | 不量化 |
+| CUDA 可用且 VRAM ≤ 6GB | CUDA | 動態量化 |
+| MPS 可用 | MPS | 不量化 |
 | 以上皆非 | CPU | 動態量化 |
-
-VRAM 偵測方式：`torch.cuda.get_device_properties(0).total_mem`。
 
 ### 動態量化
 
-使用 PyTorch 原生 `torch.quantization.quantize_dynamic`，針對 `nn.Linear` 層套用 `qint8` 量化。
+使用 PyTorch 原生動態量化，針對線性層套用 int8 量化以降低 VRAM 用量。
 
-載入流程：
-1. 以 CPU 載入模型（系統記憶體足夠容納 3GB 模型）
-2. 若需量化，在 CPU 上執行動態量化
-3. 將模型移至目標裝置
-4. 設定 `model.eval()`
+模型載入後，若裝置偵測結果要求量化，則先在 CPU 上完成量化再移至目標裝置進行推論。
 
 ### 音檔處理
 
-- 接受 Gradio 上傳的檔案路徑
-- 使用 `torchaudio` 載入音檔
+- 接受使用者上傳的檔案路徑
+- 支援格式：WAV、MP3、FLAC、M4A
 - 多聲道轉為單聲道（取平均）
 - 重新取樣至 16kHz
-- 支援格式取決於 torchaudio 後端（安裝 ffmpeg 可支援更多格式）
+- 無檔案大小限制，依賴系統可用記憶體
 
 ### 轉錄
 
@@ -98,7 +104,7 @@ VRAM 偵測方式：`torch.cuda.get_device_properties(0).total_mem`。
 
 ### 輸出格式
 
-**SRT 字幕**：
+**SRT 字幕**：每段文字對應模型回傳的一個 chunk 時間區間，格式為標準 SRT：
 
 ```
 1
@@ -112,31 +118,54 @@ VRAM 偵測方式：`torch.cuda.get_device_properties(0).total_mem`。
 
 **純文字**：各段轉錄文字以換行串接，不含時間戳記。
 
+**下載檔名**：`{原始音檔名}_{YYYYMMDD_HHmmss}.{srt|txt}`，例如 `meeting_20260322_143000.srt`。
+
 ### UI 佈局
 
 單頁垂直佈局：
 
-| 區域 | 元件 | 說明 |
-|------|------|------|
-| 標題 | Markdown | 工具名稱與簡述 |
-| 上傳 | `gr.Audio(type="filepath")` | 拖放或點擊上傳音檔 |
-| 格式選擇 | `gr.Radio(["SRT", "純文字"])` | 預設 SRT |
-| 動作 | `gr.Button("轉錄")` | 主要操作按鈕 |
-| 狀態 | Markdown | 顯示裝置資訊、載入狀態、進度 |
-| 結果 | `gr.Textbox(lines=15)` | 可捲動的轉錄結果 |
-| 下載 | `gr.File()` | 下載 .srt 或 .txt 檔案 |
-
-進度回饋：使用 Gradio 內建 `gr.Progress` 顯示「載入模型中...」、「轉錄中...」等狀態。
+| 區域 | 說明 |
+|------|------|
+| 標題 | 工具名稱與簡述 |
+| 上傳 | 拖放或點擊上傳音檔 |
+| 格式選擇 | 選擇 SRT 或純文字，預設 SRT |
+| 動作 | 「轉錄」按鈕，轉錄進行中停用，完成後恢復 |
+| 狀態 | 顯示裝置資訊、載入狀態、進度（「載入模型中...」、「轉錄中...」） |
+| 結果 | 可捲動的轉錄結果文字區域 |
+| 下載 | 下載 .srt 或 .txt 檔案 |
 
 ### Error Scenarios
 
 | 情境 | 行為 |
 |------|------|
 | 模型下載失敗（網路問題） | 顯示錯誤訊息，提示檢查網路連線 |
-| GPU 記憶體不足（OOM） | 捕捉 `torch.cuda.OutOfMemoryError`，自動降級至 CPU + 量化，通知使用者 |
-| 不支援的音檔格式 | 顯示錯誤訊息，列出支援的格式 |
+| 模型載入失敗（磁碟空間不足） | 顯示錯誤訊息，提示檢查磁碟空間 |
+| GPU 記憶體不足（OOM） | 自動降級至 CPU + 量化，通知使用者 |
+| 不支援的音檔格式 | 顯示錯誤訊息，列出支援的格式（WAV、MP3、FLAC、M4A） |
 | 音檔無語音內容 | 轉錄結果為空時，顯示「未偵測到語音內容」 |
 | 量化失敗 | 記錄警告，以未量化模型繼續嘗試推論 |
+| 轉錄進行中再次操作 | 「轉錄」按鈕於轉錄進行中停用，完成或失敗後恢復 |
+
+---
+
+## Contracts
+
+### 轉錄結果
+
+`transcriber` 回傳的轉錄結果為 segment 列表，每個 segment 包含：
+
+| 欄位 | 型別 | 說明 |
+|------|------|------|
+| `text` | `str` | 該段轉錄文字 |
+| `start` | `float` | 起始時間（秒） |
+| `end` | `float` | 結束時間（秒） |
+
+### formatter 輸入輸出
+
+| 函式 | 輸入 | 輸出 |
+|------|------|------|
+| 格式化為 SRT | segment 列表 | SRT 格式字串 |
+| 格式化為純文字 | segment 列表 | 純文字字串（各段以換行串接） |
 
 ---
 
