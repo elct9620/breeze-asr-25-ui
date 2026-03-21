@@ -88,10 +88,12 @@ class Transcriber:
         segments = []
         for chunk in chunks:
             timestamp = chunk.get("timestamp", (0.0, 0.0))
-            segments.append({
-                "text": chunk["text"].strip(),
-                "start": timestamp[0] if timestamp[0] is not None else 0.0,
-                "end": timestamp[1] if timestamp[1] is not None else 0.0,
-            })
+            segments.append(
+                {
+                    "text": chunk["text"].strip(),
+                    "start": timestamp[0] if timestamp[0] is not None else 0.0,
+                    "end": timestamp[1] if timestamp[1] is not None else 0.0,
+                }
+            )
 
         return segments

@@ -1,8 +1,8 @@
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from transcriber import GpuOutOfMemoryError, detect_device, Transcriber
+from transcriber import GpuOutOfMemoryError, Transcriber, detect_device
 
 
 class TestDetectDevice:
@@ -129,12 +129,14 @@ class TestTranscribe:
     @patch("transcriber.pipeline")
     @patch("transcriber.torch")
     def test_normal_transcription(self, mock_torch, mock_pipeline, _mock_detect):
-        mock_pipe = MagicMock(return_value={
-            "chunks": [
-                {"text": " 你好 ", "timestamp": (1.0, 3.5)},
-                {"text": " 世界 ", "timestamp": (3.5, 6.0)},
-            ]
-        })
+        mock_pipe = MagicMock(
+            return_value={
+                "chunks": [
+                    {"text": " 你好 ", "timestamp": (1.0, 3.5)},
+                    {"text": " 世界 ", "timestamp": (3.5, 6.0)},
+                ]
+            }
+        )
         mock_pipeline.return_value = mock_pipe
 
         t = Transcriber()
@@ -147,7 +149,9 @@ class TestTranscribe:
     @patch("transcriber.detect_device", return_value=("cpu", False))
     @patch("transcriber.pipeline")
     @patch("transcriber.torch")
-    def test_empty_chunks_returns_empty_list(self, mock_torch, mock_pipeline, _mock_detect):
+    def test_empty_chunks_returns_empty_list(
+        self, mock_torch, mock_pipeline, _mock_detect
+    ):
         mock_pipeline.return_value = MagicMock(return_value={"chunks": []})
 
         t = Transcriber()
@@ -156,10 +160,12 @@ class TestTranscribe:
     @patch("transcriber.detect_device", return_value=("cpu", False))
     @patch("transcriber.pipeline")
     @patch("transcriber.torch")
-    def test_none_timestamp_defaults_to_zero(self, mock_torch, mock_pipeline, _mock_detect):
-        mock_pipeline.return_value = MagicMock(return_value={
-            "chunks": [{"text": "test", "timestamp": (None, None)}]
-        })
+    def test_none_timestamp_defaults_to_zero(
+        self, mock_torch, mock_pipeline, _mock_detect
+    ):
+        mock_pipeline.return_value = MagicMock(
+            return_value={"chunks": [{"text": "test", "timestamp": (None, None)}]}
+        )
 
         t = Transcriber()
         segments = t.transcribe("audio.wav")
@@ -171,7 +177,9 @@ class TestTranscribeOomPropagation:
     @patch("transcriber.pipeline")
     @patch("transcriber.torch")
     @patch("transcriber.detect_device", return_value=("cuda", False))
-    def test_oom_raises_gpu_out_of_memory_error(self, _mock_detect, mock_torch, mock_pipeline):
+    def test_oom_raises_gpu_out_of_memory_error(
+        self, _mock_detect, mock_torch, mock_pipeline
+    ):
         mock_torch.cuda.OutOfMemoryError = type("OutOfMemoryError", (Exception,), {})
 
         mock_pipe = MagicMock()

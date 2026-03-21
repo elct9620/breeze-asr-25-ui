@@ -29,6 +29,15 @@ uv run pytest tests/test_formatter.py
 
 # 執行單一測試
 uv run pytest tests/test_formatter.py::TestFormatSrt::test_single_segment
+
+# 程式碼檢查（lint）
+uv run ruff check .
+
+# 程式碼格式化
+uv run ruff format .
+
+# 自動修復 lint 問題
+uv run ruff check --fix .
 ```
 
 ## Architecture
@@ -48,4 +57,5 @@ uv run pytest tests/test_formatter.py::TestFormatSrt::test_single_segment
 - Python >= 3.12，使用 uv 管理依賴
 - 測試使用 pytest，放在 `tests/` 目錄，以 `unittest.mock.patch` 隔離硬體相關邏輯
 - UI 文字皆為繁體中文
+- 使用 ruff 進行 lint（規則：E, F, I, UP）與格式化
 - 不使用 `bitsandbytes`（Windows 相容性）、不使用 `mlx`（無模型權重）

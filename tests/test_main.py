@@ -38,15 +38,17 @@ class TestGetDeviceInfo:
 
 class TestValidateAudio:
     def test_none_raises_error(self):
-        from main import validate_audio
         import gradio as gr
+
+        from main import validate_audio
 
         with pytest.raises(gr.Error, match="請先上傳音檔"):
             validate_audio(None)
 
     def test_unsupported_format_raises_error(self):
-        from main import validate_audio
         import gradio as gr
+
+        from main import validate_audio
 
         with pytest.raises(gr.Error, match="不支援的音檔格式"):
             validate_audio("file.ogg")
@@ -62,8 +64,8 @@ class TestDoTranscribeOom:
     @patch("main.detect_device", return_value=("cuda", False))
     @patch("main.transcriber")
     def test_oom_shows_status_and_retries(self, mock_transcriber, _mock_detect):
-        from transcriber import GpuOutOfMemoryError
         from main import do_transcribe, status_text
+        from transcriber import GpuOutOfMemoryError
 
         mock_transcriber.ensure_model.return_value = None
         mock_transcriber.transcribe.side_effect = [
@@ -75,7 +77,11 @@ class TestDoTranscribeOom:
         yields = list(do_transcribe("audio.wav", "SRT 字幕"))
 
         # Should contain OOM status message
-        oom_messages = [y for y in yields if status_text in y and "GPU 記憶體不足" in str(y.get(status_text, ""))]
+        oom_messages = [
+            y
+            for y in yields
+            if status_text in y and "GPU 記憶體不足" in str(y.get(status_text, ""))
+        ]
         assert len(oom_messages) == 1
 
         mock_transcriber.fallback_cpu.assert_called_once()
@@ -95,13 +101,18 @@ class TestDoTranscribeErrorMessages:
 
         yields = list(do_transcribe("audio.wav", "SRT 字幕"))
 
-        error_yield = [y for y in yields if status_text in y and "網路" in str(y.get(status_text, ""))]
+        error_yield = [
+            y
+            for y in yields
+            if status_text in y and "網路" in str(y.get(status_text, ""))
+        ]
         assert len(error_yield) == 1
 
     @patch("main.detect_device", return_value=("cpu", True))
     @patch("main.transcriber")
     def test_oserror_with_no_space_suggests_disk(self, mock_transcriber, _mock_detect):
         import errno
+
         from main import do_transcribe, status_text
 
         err = OSError(errno.ENOSPC, "No space left on device")
@@ -109,7 +120,11 @@ class TestDoTranscribeErrorMessages:
 
         yields = list(do_transcribe("audio.wav", "SRT 字幕"))
 
-        error_yield = [y for y in yields if status_text in y and "磁碟" in str(y.get(status_text, ""))]
+        error_yield = [
+            y
+            for y in yields
+            if status_text in y and "磁碟" in str(y.get(status_text, ""))
+        ]
         assert len(error_yield) == 1
 
     @patch("main.detect_device", return_value=("cpu", True))
@@ -121,5 +136,9 @@ class TestDoTranscribeErrorMessages:
 
         yields = list(do_transcribe("audio.wav", "SRT 字幕"))
 
-        error_yield = [y for y in yields if status_text in y and "模型載入失敗" in str(y.get(status_text, ""))]
+        error_yield = [
+            y
+            for y in yields
+            if status_text in y and "模型載入失敗" in str(y.get(status_text, ""))
+        ]
         assert len(error_yield) == 1
