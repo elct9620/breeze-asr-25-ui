@@ -53,7 +53,7 @@ class TestValidateAudio:
         with pytest.raises(gr.Error, match="不支援的音檔格式"):
             validate_audio("file.ogg")
 
-    @pytest.mark.parametrize("ext", [".wav", ".mp3", ".flac", ".m4a"])
+    @pytest.mark.parametrize("ext", [".wav", ".mp3", ".flac"])
     def test_supported_formats_pass(self, ext):
         from main import validate_audio
 

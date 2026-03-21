@@ -18,7 +18,7 @@ def get_device_info() -> str:
     return info
 
 
-SUPPORTED_FORMATS = {".wav", ".mp3", ".flac", ".m4a"}
+SUPPORTED_FORMATS = {".wav", ".mp3", ".flac"}
 
 
 def validate_audio(audio_path):
