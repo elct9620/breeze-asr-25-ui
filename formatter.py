@@ -1,3 +1,18 @@
+import os
+import tempfile
+from datetime import datetime
+
+
+def save_result(content: str, audio_name: str, file_ext: str) -> str:
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"{audio_name}_{timestamp}.{file_ext}"
+
+    tmp_path = os.path.join(tempfile.gettempdir(), filename)
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    return tmp_path
+
+
 def _format_timestamp(seconds: float) -> str:
     hours = int(seconds // 3600)
     minutes = int((seconds % 3600) // 60)

@@ -1,6 +1,6 @@
 from unittest.mock import patch, MagicMock
 
-from transcriber import detect_device
+from transcriber import detect_device, Transcriber
 
 
 class TestDetectDevice:
@@ -39,3 +39,156 @@ class TestDetectDevice:
         device, quantize = detect_device()
         assert device == "cpu"
         assert quantize is True
+
+
+class TestEnsureModel:
+    @patch("transcriber.detect_device", return_value=("cpu", True))
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    def test_first_call_loads_model(self, mock_torch, mock_pipeline, _mock_detect):
+        t = Transcriber()
+        assert t._pipe is None
+
+        t.ensure_model()
+
+        mock_pipeline.assert_called_once()
+        assert t._pipe is not None
+
+    @patch("transcriber.detect_device", return_value=("cpu", True))
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    def test_second_call_does_not_reload(self, mock_torch, mock_pipeline, _mock_detect):
+        t = Transcriber()
+        t.ensure_model()
+        t.ensure_model()
+
+        mock_pipeline.assert_called_once()
+
+
+class TestLoadModel:
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    def test_no_quantize_loads_on_target_device(self, mock_torch, mock_pipeline):
+        t = Transcriber()
+        t._load_model("cuda", False)
+
+        mock_pipeline.assert_called_once_with(
+            "automatic-speech-recognition",
+            model="MediaTek-Research/Breeze-ASR-25",
+            device="cuda",
+            torch_dtype=None,
+        )
+        mock_torch.ao.quantization.quantize_dynamic.assert_not_called()
+
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    def test_quantize_loads_on_cpu_then_moves(self, mock_torch, mock_pipeline):
+        mock_pipe = MagicMock()
+        mock_pipeline.return_value = mock_pipe
+        mock_torch.float32 = "float32"
+        mock_torch.nn.Linear = "Linear"
+        mock_torch.qint8 = "qint8"
+
+        quantized_model = MagicMock()
+        mock_torch.ao.quantization.quantize_dynamic.return_value = quantized_model
+
+        t = Transcriber()
+        t._load_model("cuda", True)
+
+        mock_pipeline.assert_called_once_with(
+            "automatic-speech-recognition",
+            model="MediaTek-Research/Breeze-ASR-25",
+            device="cpu",
+            torch_dtype="float32",
+        )
+        mock_torch.ao.quantization.quantize_dynamic.assert_called_once()
+        quantized_model.to.assert_called_once_with("cuda")
+
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    def test_quantize_failure_continues(self, mock_torch, mock_pipeline):
+        mock_pipe = MagicMock()
+        mock_pipeline.return_value = mock_pipe
+        mock_torch.float32 = "float32"
+        mock_torch.nn.Linear = "Linear"
+        mock_torch.qint8 = "qint8"
+        original_model = mock_pipe.model
+        mock_torch.ao.quantization.quantize_dynamic.side_effect = RuntimeError("fail")
+
+        t = Transcriber()
+        t._load_model("cuda", True)
+
+        assert t._pipe is mock_pipe
+        original_model.to.assert_called_once_with("cuda")
+
+
+class TestTranscribe:
+    @patch("transcriber.detect_device", return_value=("cpu", False))
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    def test_normal_transcription(self, mock_torch, mock_pipeline, _mock_detect):
+        mock_pipe = MagicMock(return_value={
+            "chunks": [
+                {"text": " 你好 ", "timestamp": (1.0, 3.5)},
+                {"text": " 世界 ", "timestamp": (3.5, 6.0)},
+            ]
+        })
+        mock_pipeline.return_value = mock_pipe
+
+        t = Transcriber()
+        segments = t.transcribe("audio.wav")
+
+        assert len(segments) == 2
+        assert segments[0] == {"text": "你好", "start": 1.0, "end": 3.5}
+        assert segments[1] == {"text": "世界", "start": 3.5, "end": 6.0}
+
+    @patch("transcriber.detect_device", return_value=("cpu", False))
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    def test_empty_chunks_returns_empty_list(self, mock_torch, mock_pipeline, _mock_detect):
+        mock_pipeline.return_value = MagicMock(return_value={"chunks": []})
+
+        t = Transcriber()
+        assert t.transcribe("audio.wav") == []
+
+    @patch("transcriber.detect_device", return_value=("cpu", False))
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    def test_none_timestamp_defaults_to_zero(self, mock_torch, mock_pipeline, _mock_detect):
+        mock_pipeline.return_value = MagicMock(return_value={
+            "chunks": [{"text": "test", "timestamp": (None, None)}]
+        })
+
+        t = Transcriber()
+        segments = t.transcribe("audio.wav")
+        assert segments[0]["start"] == 0.0
+        assert segments[0]["end"] == 0.0
+
+
+class TestTranscribeOomFallback:
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    @patch("transcriber.detect_device", return_value=("cuda", False))
+    def test_oom_falls_back_to_cpu(self, _mock_detect, mock_torch, mock_pipeline):
+        mock_torch.cuda.OutOfMemoryError = type("OutOfMemoryError", (Exception,), {})
+
+        success_result = {
+            "chunks": [{"text": "ok", "timestamp": (0.0, 1.0)}]
+        }
+
+        first_pipe = MagicMock()
+        first_pipe.side_effect = mock_torch.cuda.OutOfMemoryError()
+
+        second_pipe = MagicMock(return_value=success_result)
+
+        mock_pipeline.side_effect = [first_pipe, second_pipe]
+
+        mock_torch.float32 = "float32"
+        mock_torch.nn.Linear = "Linear"
+        mock_torch.qint8 = "qint8"
+
+        t = Transcriber()
+        segments = t.transcribe("audio.wav")
+
+        mock_torch.cuda.empty_cache.assert_called_once()
+        assert segments == [{"text": "ok", "start": 0.0, "end": 1.0}]

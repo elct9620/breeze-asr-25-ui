@@ -1,10 +1,8 @@
 import os
-import tempfile
-from datetime import datetime
 
 import gradio as gr
 
-from formatter import format_srt, format_text
+from formatter import format_srt, format_text, save_result
 from transcriber import Transcriber, detect_device
 
 transcriber = Transcriber()
@@ -19,25 +17,22 @@ def get_device_info() -> str:
     return info
 
 
-def _save_result(content: str, audio_path: str, file_ext: str) -> str:
-    original_name = os.path.splitext(os.path.basename(audio_path))[0]
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = f"{original_name}_{timestamp}.{file_ext}"
-
-    tmp_path = os.path.join(tempfile.gettempdir(), filename)
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        f.write(content)
-    return tmp_path
+SUPPORTED_FORMATS = {".wav", ".mp3", ".flac", ".m4a"}
 
 
-def do_transcribe(audio_path, output_format):
+def validate_audio(audio_path):
     if audio_path is None:
         raise gr.Error("請先上傳音檔")
 
     ext = os.path.splitext(audio_path)[1].lower()
-    supported = {".wav", ".mp3", ".flac", ".m4a"}
-    if ext not in supported:
-        raise gr.Error(f"不支援的音檔格式，支援格式：{', '.join(sorted(supported))}")
+    if ext not in SUPPORTED_FORMATS:
+        raise gr.Error(
+            f"不支援的音檔格式，支援格式：{', '.join(sorted(SUPPORTED_FORMATS))}"
+        )
+
+
+def do_transcribe(audio_path, output_format):
+    validate_audio(audio_path)
 
     yield {
         status_text: "載入模型中...",
@@ -90,7 +85,8 @@ def do_transcribe(audio_path, output_format):
         result = format_text(segments)
         file_ext = "txt"
 
-    tmp_path = _save_result(result, audio_path, file_ext)
+    audio_name = os.path.splitext(os.path.basename(audio_path))[0]
+    tmp_path = save_result(result, audio_name, file_ext)
 
     yield {
         status_text: "轉錄完成",

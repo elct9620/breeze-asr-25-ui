@@ -1,4 +1,7 @@
-from formatter import format_srt, format_text
+import os
+from unittest.mock import patch
+
+from formatter import format_srt, format_text, save_result
 
 
 class TestFormatSrt:
@@ -43,3 +46,24 @@ class TestFormatText:
 
     def test_empty_segments(self):
         assert format_text([]) == ""
+
+
+class TestSaveResult:
+    @patch("formatter.datetime")
+    def test_generates_correct_filename(self, mock_datetime):
+        mock_datetime.now.return_value.strftime.return_value = "20260322_143000"
+
+        path = save_result("content", "meeting", "srt")
+
+        assert os.path.basename(path) == "meeting_20260322_143000.srt"
+        with open(path, encoding="utf-8") as f:
+            assert f.read() == "content"
+
+    @patch("formatter.datetime")
+    def test_writes_utf8_content(self, mock_datetime):
+        mock_datetime.now.return_value.strftime.return_value = "20260322_143000"
+
+        path = save_result("你好世界", "audio", "txt")
+
+        with open(path, encoding="utf-8") as f:
+            assert f.read() == "你好世界"
