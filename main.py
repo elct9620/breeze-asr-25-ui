@@ -1,6 +1,8 @@
+import errno
 import os
 
 import gradio as gr
+import torch
 
 from formatter import format_srt, format_text, save_result
 from transcriber import Transcriber, detect_device
@@ -43,6 +45,24 @@ def do_transcribe(audio_path, output_format):
 
     try:
         transcriber.ensure_model()
+    except ConnectionError:
+        yield {
+            status_text: "模型下載失敗，請檢查網路連線",
+            transcribe_btn: gr.update(interactive=True),
+        }
+        return
+    except OSError as e:
+        if e.errno == errno.ENOSPC:
+            yield {
+                status_text: "模型載入失敗，請檢查磁碟空間",
+                transcribe_btn: gr.update(interactive=True),
+            }
+        else:
+            yield {
+                status_text: f"模型載入失敗：{e}",
+                transcribe_btn: gr.update(interactive=True),
+            }
+        return
     except Exception as e:
         yield {
             status_text: f"模型載入失敗：{e}",
@@ -54,6 +74,17 @@ def do_transcribe(audio_path, output_format):
 
     try:
         segments = transcriber.transcribe(audio_path)
+    except torch.cuda.OutOfMemoryError:
+        yield {status_text: "GPU 記憶體不足，切換至 CPU 模式..."}
+        transcriber.fallback_cpu()
+        try:
+            segments = transcriber.transcribe(audio_path)
+        except Exception as e:
+            yield {
+                status_text: f"轉錄失敗：{e}",
+                transcribe_btn: gr.update(interactive=True),
+            }
+            return
     except MemoryError:
         yield {
             status_text: "系統記憶體不足，請嘗試較短的音檔",

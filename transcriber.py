@@ -59,25 +59,20 @@ class Transcriber:
         device, quantize = detect_device()
         self._load_model(device, quantize)
 
+    def fallback_cpu(self):
+        if self._device != "cpu":
+            torch.cuda.empty_cache()
+        self._pipe = None
+        self._load_model("cpu", True)
+
     def transcribe(self, audio_path: str) -> list[dict]:
         self.ensure_model()
 
-        try:
-            result = self._pipe(
-                audio_path,
-                chunk_length_s=30,
-                return_timestamps=True,
-            )
-        except torch.cuda.OutOfMemoryError:
-            logger.warning("GPU 記憶體不足，切換至 CPU 模式")
-            torch.cuda.empty_cache()
-            self._pipe = None
-            self._load_model("cpu", True)
-            result = self._pipe(
-                audio_path,
-                chunk_length_s=30,
-                return_timestamps=True,
-            )
+        result = self._pipe(
+            audio_path,
+            chunk_length_s=30,
+            return_timestamps=True,
+        )
 
         chunks = result.get("chunks", [])
         if not chunks:

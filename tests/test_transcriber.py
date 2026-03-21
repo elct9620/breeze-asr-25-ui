@@ -1,5 +1,7 @@
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 from transcriber import detect_device, Transcriber
 
 
@@ -165,30 +167,58 @@ class TestTranscribe:
         assert segments[0]["end"] == 0.0
 
 
-class TestTranscribeOomFallback:
+class TestTranscribeOomPropagation:
     @patch("transcriber.pipeline")
     @patch("transcriber.torch")
     @patch("transcriber.detect_device", return_value=("cuda", False))
-    def test_oom_falls_back_to_cpu(self, _mock_detect, mock_torch, mock_pipeline):
+    def test_oom_propagates_to_caller(self, _mock_detect, mock_torch, mock_pipeline):
         mock_torch.cuda.OutOfMemoryError = type("OutOfMemoryError", (Exception,), {})
 
-        success_result = {
-            "chunks": [{"text": "ok", "timestamp": (0.0, 1.0)}]
-        }
+        mock_pipe = MagicMock()
+        mock_pipe.side_effect = mock_torch.cuda.OutOfMemoryError()
+        mock_pipeline.return_value = mock_pipe
 
-        first_pipe = MagicMock()
-        first_pipe.side_effect = mock_torch.cuda.OutOfMemoryError()
+        t = Transcriber()
 
-        second_pipe = MagicMock(return_value=success_result)
+        with pytest.raises(mock_torch.cuda.OutOfMemoryError):
+            t.transcribe("audio.wav")
 
-        mock_pipeline.side_effect = [first_pipe, second_pipe]
 
+class TestFallbackCpu:
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    def test_fallback_clears_cache_and_reloads(self, mock_torch, mock_pipeline):
         mock_torch.float32 = "float32"
         mock_torch.nn.Linear = "Linear"
         mock_torch.qint8 = "qint8"
 
         t = Transcriber()
-        segments = t.transcribe("audio.wav")
+        t._pipe = MagicMock()
+        t._device = "cuda"
+
+        t.fallback_cpu()
 
         mock_torch.cuda.empty_cache.assert_called_once()
-        assert segments == [{"text": "ok", "start": 0.0, "end": 1.0}]
+        assert t._device == "cpu"
+        assert t._quantize is True
+        mock_pipeline.assert_called_once_with(
+            "automatic-speech-recognition",
+            model="MediaTek-Research/Breeze-ASR-25",
+            device="cpu",
+            torch_dtype="float32",
+        )
+
+    @patch("transcriber.pipeline")
+    @patch("transcriber.torch")
+    def test_fallback_from_cpu_skips_cache_clear(self, mock_torch, mock_pipeline):
+        mock_torch.float32 = "float32"
+        mock_torch.nn.Linear = "Linear"
+        mock_torch.qint8 = "qint8"
+
+        t = Transcriber()
+        t._pipe = MagicMock()
+        t._device = "cpu"
+
+        t.fallback_cpu()
+
+        mock_torch.cuda.empty_cache.assert_not_called()
