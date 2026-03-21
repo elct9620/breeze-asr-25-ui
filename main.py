@@ -129,33 +129,36 @@ def do_transcribe(audio_path, output_format):
 with gr.Blocks(title="Breeze ASR 語音轉文字") as app:
     gr.Markdown("# Breeze ASR 語音轉文字\n本地端台灣華語語音轉文字工具")
 
-    audio_input = gr.Audio(
-        label="上傳音檔",
-        type="filepath",
-        sources=["upload"],
-    )
+    with gr.Row():
+        with gr.Column():
+            audio_input = gr.Audio(
+                label="上傳音檔",
+                type="filepath",
+                sources=["upload"],
+            )
 
-    format_radio = gr.Radio(
-        choices=["SRT 字幕", "純文字"],
-        value="SRT 字幕",
-        label="輸出格式",
-    )
+            format_radio = gr.Radio(
+                choices=["SRT 字幕", "純文字"],
+                value="SRT 字幕",
+                label="輸出格式",
+            )
 
-    transcribe_btn = gr.Button("轉錄", variant="primary")
+            transcribe_btn = gr.Button("轉錄", variant="primary")
 
-    status_text = gr.Textbox(
-        label="狀態",
-        value=get_device_info(),
-        interactive=False,
-    )
+            status_text = gr.Textbox(
+                label="狀態",
+                value=get_device_info(),
+                interactive=False,
+            )
 
-    output_text = gr.Textbox(
-        label="轉錄結果",
-        lines=15,
-        interactive=False,
-    )
+        with gr.Column():
+            output_text = gr.Textbox(
+                label="轉錄結果",
+                lines=15,
+                interactive=False,
+            )
 
-    download_file = gr.File(label="下載結果")
+            download_file = gr.File(label="下載結果")
 
     transcribe_btn.click(
         fn=do_transcribe,
