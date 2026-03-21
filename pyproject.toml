@@ -1,7 +1,21 @@
 [project]
 name = "breeze-asr-25-ui"
 version = "0.1.0"
-description = "Add your description here"
+description = "本地端台灣華語語音轉文字工具，使用 Breeze-ASR-25 模型"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "torch>=2.1.0",
+    "torchaudio>=2.1.0",
+    "transformers>=4.36.0",
+    "gradio>=4.0.0",
+    "accelerate>=0.25.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
